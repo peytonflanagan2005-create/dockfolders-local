@@ -507,10 +507,6 @@ private struct GlobalSettingsSheetView: View {
                     gesturePicker("Scroll Down", trigger: .scrollDown)
                 }
                 Section("GitHub Updates") {
-                    SecureField("GitHub Token (optional, for private repos)", text: Binding(
-                        get: { UserDefaults.standard.string(forKey: "universal.githubToken") ?? "" },
-                        set: { UserDefaults.standard.set($0, forKey: "universal.githubToken") }
-                    ))
                     HStack {
                         Text(updaterService.statusText)
                             .font(.caption)

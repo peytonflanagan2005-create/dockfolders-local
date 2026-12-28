@@ -54,9 +54,6 @@ public final class GitHubUpdaterService: ObservableObject {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("DockFoldersLocal/\(DockFoldersBuildInfo.version)", forHTTPHeaderField: "User-Agent")
-        if let token = UserDefaults.standard.string(forKey: "universal.githubToken"), !token.isEmpty {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
 
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
@@ -98,10 +95,7 @@ public final class GitHubUpdaterService: ObservableObject {
         guard let release = latestRelease else { return }
         if let asset = release.assets.first(where: { $0.name.hasSuffix(".zip") }) {
             statusText = "Downloading \(asset.name)..."
-            var request = URLRequest(url: asset.browserDownloadURL)
-            if let token = UserDefaults.standard.string(forKey: "universal.githubToken"), !token.isEmpty {
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            }
+            let request = URLRequest(url: asset.browserDownloadURL)
 
             URLSession.shared.downloadTask(with: request) { [weak self] tempURL, _, error in
                 DispatchQueue.main.async {

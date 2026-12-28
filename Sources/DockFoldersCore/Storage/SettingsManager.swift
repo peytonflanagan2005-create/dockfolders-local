@@ -74,22 +74,4 @@ public final class SettingsManager: ObservableObject {
             self.gestureMap = GestureMap()
         }
     }
-
-    public static func isDockStaticOnlyEnabled() -> Bool {
-        UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "static-only") ?? false
-    }
-
-    public static func setDockStaticOnly(_ enabled: Bool) {
-        let writeProc = Process()
-        writeProc.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
-        writeProc.arguments = ["write", "com.apple.dock", "static-only", "-bool", enabled ? "true" : "false"]
-        try? writeProc.run()
-        writeProc.waitUntilExit()
-
-        let restartProc = Process()
-        restartProc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-        restartProc.arguments = ["Dock"]
-        try? restartProc.run()
-        restartProc.waitUntilExit()
-    }
 }

@@ -491,10 +491,6 @@ private struct GlobalSettingsSheetView: View {
             }
             Form {
                 Toggle("Hide Menu Bar Icon", isOn: $settingsManager.hideMenuBarIcon)
-                Toggle("Hide Unpinned Running Apps from Dock", isOn: Binding(
-                    get: { SettingsManager.isDockStaticOnlyEnabled() },
-                    set: { SettingsManager.setDockStaticOnly($0) }
-                ))
                 Picker("Default Popup Layout", selection: $settingsManager.expandedFolderStyle) {
                     Text("Grid").tag(ExpandedLayoutStyle.grid)
                     Text("List").tag(ExpandedLayoutStyle.list)

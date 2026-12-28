@@ -46,6 +46,7 @@ public enum ExpandedLayoutStyle: String, Codable, CaseIterable, Sendable {
 public enum ContentsSortOrder: String, Codable, CaseIterable, Sendable {
     case custom
     case nameAscending
+    case kind
     case dateAddedDescending
 }
 
@@ -246,6 +247,13 @@ public struct DockFolder: Identifiable, Codable, Equatable, Hashable, Sendable {
             return apps
         case .nameAscending:
             return apps.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+        case .kind:
+            return apps.sorted {
+                if $0.isApplication != $1.isApplication {
+                    return $0.isApplication && !$1.isApplication
+                }
+                return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+            }
         case .dateAddedDescending:
             return apps.sorted { $0.dateAdded > $1.dateAdded }
         }

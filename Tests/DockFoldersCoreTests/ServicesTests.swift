@@ -10,3 +10,10 @@ import Testing
     let manager = HotKeyManager()
     manager.unregisterAll()
 }
+
+@Test func gitHubVersionComparison() {
+    #expect(GitHubUpdaterService.isVersion("v1.0.1", newerThan: "1.0.0") == true)
+    #expect(GitHubUpdaterService.isVersion("v1.2.0", newerThan: "1.1.9") == true)
+    #expect(GitHubUpdaterService.isVersion("v1.0.0", newerThan: "1.0.0") == false)
+    #expect(GitHubUpdaterService.isVersion("0.9.9", newerThan: "1.0.0") == false)
+}

@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let placeholderBuilder = PlaceholderAppBuilder()
     lazy var panelManager = PanelManager(folderStore: folderStore, settingsManager: settingsManager)
     let hotKeyManager = HotKeyManager()
+    let updaterService = GitHubUpdaterService()
 
     private var statusItem: NSStatusItem?
     private var cancellables = Set<AnyCancellable>()
@@ -30,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] folders in
                 self?.syncHotKeys(folders: folders)
+                self?.rebuildStatusMenu()
             }
             .store(in: &cancellables)
     }
@@ -71,13 +73,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if statusItem == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             item.button?.image = NSImage(systemSymbolName: "folder.fill", accessibilityDescription: "DockFoldersLocal")
-            let menu = NSMenu()
-            menu.addItem(withTitle: "Open DockFoldersLocal", action: #selector(openMainWindow), keyEquivalent: "o")
-            menu.addItem(NSMenuItem.separator())
-            menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-            item.menu = menu
             statusItem = item
+            rebuildStatusMenu()
         }
+    }
+
+    private func rebuildStatusMenu() {
+        guard let statusItem else { return }
+        let menu = NSMenu()
+        if !folderStore.folders.isEmpty {
+            for folder in folderStore.folders {
+                let item = NSMenuItem(title: folder.name, action: #selector(openFolderFromMenu(_:)), keyEquivalent: "")
+                item.representedObject = folder.id
+                menu.addItem(item)
+            }
+            menu.addItem(NSMenuItem.separator())
+        }
+        menu.addItem(withTitle: "Open DockFoldersLocal", action: #selector(openMainWindow), keyEquivalent: "o")
+        menu.addItem(withTitle: "Check for Updates...", action: #selector(checkForUpdates), keyEquivalent: "u")
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        statusItem.menu = menu
+    }
+
+    @objc private func openFolderFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID,
+              let folder = folderStore.folders.first(where: { $0.id == id }) else { return }
+        panelManager.execute(action: .toggle, for: folder, dockItemFrame: nil)
+    }
+
+    @objc private func checkForUpdates() {
+        updaterService.checkForUpdates()
+        openMainWindow()
     }
 
     @objc private func openMainWindow() {
@@ -97,6 +124,7 @@ struct DockFoldersLocalApp: App {
             MainWindowView(
                 folderStore: appDelegate.folderStore,
                 settingsManager: appDelegate.settingsManager,
+                updaterService: appDelegate.updaterService,
                 placeholderBuilder: appDelegate.placeholderBuilder,
                 panelManager: appDelegate.panelManager
             )

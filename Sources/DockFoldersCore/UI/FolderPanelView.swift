@@ -1,19 +1,27 @@
 import AppKit
 import SwiftUI
 
+public final class PanelSelectionState: ObservableObject {
+    @Published public var selectedIndex: Int = 0
+    public init() {}
+}
+
 public struct FolderPanelView: View {
     public let folder: DockFolder
+    @ObservedObject public var selectionState: PanelSelectionState
     public let onOpenItem: (FolderItem) -> Void
     public let onOpenInFinder: () -> Void
     public let onClose: () -> Void
 
     public init(
         folder: DockFolder,
+        selectionState: PanelSelectionState = PanelSelectionState(),
         onOpenItem: @escaping (FolderItem) -> Void,
         onOpenInFinder: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.folder = folder
+        self.selectionState = selectionState
         self.onOpenItem = onOpenItem
         self.onOpenInFinder = onOpenInFinder
         self.onClose = onClose
@@ -53,7 +61,7 @@ public struct FolderPanelView: View {
             } else if folder.settings.expandedLayoutStyle == .list {
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(items) { item in
+                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                             Button {
                                 onOpenItem(item)
                             } label: {
@@ -67,6 +75,10 @@ public struct FolderPanelView: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(idx == selectionState.selectedIndex ? Color.accentColor.opacity(0.25) : Color.clear)
+                                )
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -77,7 +89,7 @@ public struct FolderPanelView: View {
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 12) {
-                        ForEach(items) { item in
+                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                             Button {
                                 onOpenItem(item)
                             } label: {
@@ -91,6 +103,10 @@ public struct FolderPanelView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(idx == selectionState.selectedIndex ? Color.accentColor.opacity(0.25) : Color.clear)
+                                )
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -102,7 +118,16 @@ public struct FolderPanelView: View {
         }
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                if folder.settings.expandedTintEnabled {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(nsColor: folder.settings.expandedTintColor.nsColor))
+                }
+            }
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(

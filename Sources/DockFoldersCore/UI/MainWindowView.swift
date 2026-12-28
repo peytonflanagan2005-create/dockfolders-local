@@ -16,6 +16,7 @@ public final class MainWindowViewModel: ObservableObject {
 public struct MainWindowView: View {
     @ObservedObject var folderStore: FolderStore
     @ObservedObject var settingsManager: SettingsManager
+    @ObservedObject var updaterService: GitHubUpdaterService
     @ObservedObject var viewModel: MainWindowViewModel
     let placeholderBuilder: PlaceholderAppBuilder
     let panelManager: PanelManager
@@ -23,12 +24,14 @@ public struct MainWindowView: View {
     public init(
         folderStore: FolderStore,
         settingsManager: SettingsManager,
+        updaterService: GitHubUpdaterService = GitHubUpdaterService(),
         viewModel: MainWindowViewModel = MainWindowViewModel(),
         placeholderBuilder: PlaceholderAppBuilder,
         panelManager: PanelManager
     ) {
         self.folderStore = folderStore
         self.settingsManager = settingsManager
+        self.updaterService = updaterService
         self.viewModel = viewModel
         self.placeholderBuilder = placeholderBuilder
         self.panelManager = panelManager
@@ -150,6 +153,7 @@ public struct MainWindowView: View {
         .sheet(isPresented: $viewModel.showGlobalSettings) {
             GlobalSettingsSheetView(
                 settingsManager: settingsManager,
+                updaterService: updaterService,
                 onClose: {
                     viewModel.showGlobalSettings = false
                 }
@@ -291,8 +295,24 @@ private struct FolderDetailView: View {
                     Picker("Sort Order", selection: $folder.settings.contentsSortOrder) {
                         Text("Custom").tag(ContentsSortOrder.custom)
                         Text("Name").tag(ContentsSortOrder.nameAscending)
+                        Text("Kind").tag(ContentsSortOrder.kind)
                         Text("Date Added").tag(ContentsSortOrder.dateAddedDescending)
                     }
+                    Toggle("Icon Tint", isOn: $folder.settings.iconTintEnabled)
+                    if folder.settings.iconTintEnabled {
+                        ColorPicker("Icon Tint Color", selection: Binding(
+                            get: { Color(nsColor: folder.settings.iconTintColor.nsColor) },
+                            set: { folder.settings.iconTintColor = CodableColor(nsColor: NSColor($0)) }
+                        ))
+                    }
+                    Toggle("Popup Tint", isOn: $folder.settings.expandedTintEnabled)
+                    if folder.settings.expandedTintEnabled {
+                        ColorPicker("Popup Tint Color", selection: Binding(
+                            get: { Color(nsColor: folder.settings.expandedTintColor.nsColor) },
+                            set: { folder.settings.expandedTintColor = CodableColor(nsColor: NSColor($0)) }
+                        ))
+                    }
+                    Toggle("Sync Icon & Popup Colors", isOn: $folder.settings.syncColor)
                     Toggle("Enable Global Hotkey (⌘⇧1–9)", isOn: $folder.settings.keyboardShortcutEnabled)
                     Toggle("Enable Pinned App", isOn: $folder.settings.pinnedAppEnabled)
                     if folder.settings.pinnedAppEnabled {
@@ -441,6 +461,7 @@ private struct InstantsSheetView: View {
 
 private struct GlobalSettingsSheetView: View {
     @ObservedObject var settingsManager: SettingsManager
+    @ObservedObject var updaterService: GitHubUpdaterService
     let onClose: () -> Void
 
     var body: some View {
@@ -464,11 +485,28 @@ private struct GlobalSettingsSheetView: View {
                     gesturePicker("Scroll Up", trigger: .scrollUp)
                     gesturePicker("Scroll Down", trigger: .scrollDown)
                 }
+                Section("GitHub Updates") {
+                    HStack {
+                        Text(updaterService.statusText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Check for Updates") {
+                            updaterService.checkForUpdates()
+                        }
+                        .disabled(updaterService.isChecking)
+                        if updaterService.updateAvailable {
+                            Button("Download") {
+                                updaterService.installOrOpenUpdate()
+                            }
+                        }
+                    }
+                }
             }
             .formStyle(.grouped)
         }
         .padding(16)
-        .frame(width: 440, height: 420)
+        .frame(width: 460, height: 480)
     }
 
     private func gesturePicker(_ label: String, trigger: GestureTrigger) -> some View {

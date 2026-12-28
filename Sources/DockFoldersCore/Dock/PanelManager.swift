@@ -10,6 +10,8 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
     @Published public private(set) var openFolderID: UUID?
     private var panel: NSPanel?
     private var outsideClickMonitor: Any?
+    private var keyDownMonitor: Any?
+    private let selectionState = PanelSelectionState()
 
     public init(folderStore: FolderStore, settingsManager: SettingsManager) {
         self.folderStore = folderStore
@@ -77,8 +79,10 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
         let width: CGFloat = folder.settings.expandedLayoutStyle == .list ? 280 : 340
         let height: CGFloat = 340
 
+        selectionState.selectedIndex = 0
         let contentView = FolderPanelView(
             folder: folder,
+            selectionState: selectionState,
             onOpenItem: { [weak self] item in
                 NSWorkspace.shared.open(URL(fileURLWithPath: item.appPath))
                 self?.collapse()
@@ -123,12 +127,39 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
                 self.collapse()
             }
         }
+
+        let items = folder.sortedApps()
+        keyDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, !items.isEmpty else { return event }
+            switch event.keyCode {
+            case 53: // Escape
+                self.collapse()
+                return nil
+            case 36, 76: // Return / Enter
+                let idx = min(max(0, self.selectionState.selectedIndex), items.count - 1)
+                NSWorkspace.shared.open(URL(fileURLWithPath: items[idx].appPath))
+                self.collapse()
+                return nil
+            case 123, 126: // Left / Up
+                self.selectionState.selectedIndex = max(0, self.selectionState.selectedIndex - 1)
+                return nil
+            case 124, 125: // Right / Down
+                self.selectionState.selectedIndex = min(items.count - 1, self.selectionState.selectedIndex + 1)
+                return nil
+            default:
+                return event
+            }
+        }
     }
 
     public func collapse() {
         if let monitor = outsideClickMonitor {
             NSEvent.removeMonitor(monitor)
             outsideClickMonitor = nil
+        }
+        if let keyMonitor = keyDownMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            keyDownMonitor = nil
         }
         panel?.close()
         panel = nil

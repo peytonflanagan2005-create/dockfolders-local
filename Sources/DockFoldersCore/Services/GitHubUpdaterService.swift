@@ -122,6 +122,9 @@ public final class GitHubUpdaterService: ObservableObject {
                 }
 
                 DispatchQueue.main.async {
+                    self?.statusText = "Extracting update..."
+                }
+                DispatchQueue.global(qos: .userInitiated).async {
                     self?.extractAndReplaceApp(workDir: workDir, localZip: localZip)
                 }
             }.resume()
@@ -143,14 +146,14 @@ public final class GitHubUpdaterService: ObservableObject {
             ditto.waitUntilExit()
 
             guard ditto.terminationStatus == 0 else {
-                statusText = "Failed to extract update archive."
+                DispatchQueue.main.async { self.statusText = "Failed to extract update archive." }
                 try? fm.removeItem(at: workDir)
                 return
             }
 
             let candidateApp = extractDir.appendingPathComponent("DockFoldersLocal.app", isDirectory: true)
             guard fm.fileExists(atPath: candidateApp.path) else {
-                statusText = "Update archive did not contain DockFoldersLocal.app."
+                DispatchQueue.main.async { self.statusText = "Update archive did not contain DockFoldersLocal.app." }
                 try? fm.removeItem(at: workDir)
                 return
             }
@@ -163,8 +166,16 @@ public final class GitHubUpdaterService: ObservableObject {
             let pid = ProcessInfo.processInfo.processIdentifier
             let script = """
             nohup /bin/sh -c '
-              while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-              sleep 0.4
+              i=0
+              while kill -0 \(pid) 2>/dev/null; do
+                sleep 0.2
+                i=$((i+1))
+                if [ "$i" -ge 15 ]; then
+                  kill -9 \(pid) 2>/dev/null || true
+                  break
+                fi
+              done
+              sleep 0.3
               xattr -dr com.apple.quarantine "\(candidateApp.path)" 2>/dev/null || true
               rm -rf "\(targetApp.path)"
               mv "\(candidateApp.path)" "\(targetApp.path)"
@@ -174,7 +185,9 @@ public final class GitHubUpdaterService: ObservableObject {
             ' >/dev/null 2>&1 &
             """
 
-            statusText = "Installing update and relaunching..."
+            DispatchQueue.main.async {
+                self.statusText = "Installing update and relaunching..."
+            }
             let updater = Process()
             updater.executableURL = URL(fileURLWithPath: "/bin/sh")
             updater.arguments = ["-c", script]
@@ -184,9 +197,17 @@ public final class GitHubUpdaterService: ObservableObject {
             try updater.run()
             updater.waitUntilExit()
 
-            NSApp.terminate(nil)
+            DispatchQueue.main.async {
+                NSApp.terminate(nil)
+                // Modal SwiftUI sheets can defer NSApp.terminate(nil); force-exit if still alive
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    exit(0)
+                }
+            }
         } catch {
-            statusText = "Update install failed: \(error.localizedDescription)"
+            DispatchQueue.main.async {
+                self.statusText = "Update install failed: \(error.localizedDescription)"
+            }
             try? fm.removeItem(at: workDir)
         }
     }

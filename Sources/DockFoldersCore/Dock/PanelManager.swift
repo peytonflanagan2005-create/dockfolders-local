@@ -11,6 +11,8 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
     private var panel: NSPanel?
     private var outsideClickMonitor: Any?
     private var keyDownMonitor: Any?
+    private var outsideClickSuppressionUntil: Date = .distantPast
+    private var currentAnchorAppKitFrame: CGRect?
     private let selectionState = PanelSelectionState()
 
     public init(folderStore: FolderStore, settingsManager: SettingsManager) {
@@ -119,10 +121,18 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
 
         panel = newPanel
         openFolderID = folder.id
+        outsideClickSuppressionUntil = Date().addingTimeInterval(0.35)
+        currentAnchorAppKitFrame = anchorFrame.map { appKitRect(fromAXRect: $0) }
 
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self, let panel = self.panel else { return }
+            if Date() < self.outsideClickSuppressionUntil {
+                return
+            }
             let screenLoc = NSEvent.mouseLocation
+            if let anchorRect = self.currentAnchorAppKitFrame, anchorRect.insetBy(dx: -6, dy: -6).contains(screenLoc) {
+                return
+            }
             if !panel.frame.contains(screenLoc) {
                 self.collapse()
             }
@@ -164,6 +174,17 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
         panel?.close()
         panel = nil
         openFolderID = nil
+        currentAnchorAppKitFrame = nil
+    }
+
+    private func appKitRect(fromAXRect axRect: CGRect) -> CGRect {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? (NSScreen.main?.frame.height ?? 0)
+        return CGRect(
+            x: axRect.minX,
+            y: primaryHeight - axRect.maxY,
+            width: axRect.width,
+            height: axRect.height
+        )
     }
 
     private func matchingFolder(for dockAppPath: String) -> DockFolder? {

@@ -47,14 +47,20 @@ public struct MainWindowView: View {
                         Text("Required to detect clicks & hovers on Dock icons.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Button("Grant Access") {
-                            _ = DockObserver.requestAccessibilityPermission()
-                            viewModel.hasAccessibility = DockObserver.hasAccessibilityPermission()
-                            if viewModel.hasAccessibility {
-                                panelManager.start()
+                        HStack(spacing: 8) {
+                            Button("Open Accessibility Settings") {
+                                DockObserver.openAccessibilitySettings()
                             }
+                            .controlSize(.small)
+
+                            Button("Re-check") {
+                                viewModel.hasAccessibility = DockObserver.hasAccessibilityPermission()
+                                if viewModel.hasAccessibility {
+                                    panelManager.start()
+                                }
+                            }
+                            .controlSize(.small)
                         }
-                        .controlSize(.small)
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,7 +141,10 @@ public struct MainWindowView: View {
             if viewModel.selectedFolderID == nil {
                 viewModel.selectedFolderID = folderStore.folders.first?.id
             }
-            viewModel.hasAccessibility = DockObserver.hasAccessibilityPermission()
+            refreshAccessibility()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshAccessibility()
         }
         .sheet(isPresented: $viewModel.showInstantsSheet) {
             InstantsSheetView(
@@ -160,6 +169,14 @@ public struct MainWindowView: View {
             )
         }
         .frame(minWidth: 780, minHeight: 520)
+    }
+
+    private func refreshAccessibility() {
+        let trusted = DockObserver.hasAccessibilityPermission()
+        viewModel.hasAccessibility = trusted
+        if trusted {
+            panelManager.start()
+        }
     }
 }
 

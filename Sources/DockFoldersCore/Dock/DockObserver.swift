@@ -37,6 +37,13 @@ public final class DockObserver {
         return AXIsProcessTrustedWithOptions(options)
     }
 
+    public static func openAccessibilitySettings() {
+        _ = requestAccessibilityPermission()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     public func start() {
         guard Self.hasAccessibilityPermission() else { return }
         setupEventTap()

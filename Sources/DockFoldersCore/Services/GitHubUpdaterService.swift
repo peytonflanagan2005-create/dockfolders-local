@@ -162,11 +162,16 @@ public final class GitHubUpdaterService: ObservableObject {
 
             let pid = ProcessInfo.processInfo.processIdentifier
             let script = """
-            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-            rm -rf "\(targetApp.path)"
-            mv "\(candidateApp.path)" "\(targetApp.path)"
-            rm -rf "\(workDir.path)"
-            open "\(targetApp.path)"
+            nohup /bin/sh -c '
+              while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+              sleep 0.4
+              xattr -dr com.apple.quarantine "\(candidateApp.path)" 2>/dev/null || true
+              rm -rf "\(targetApp.path)"
+              mv "\(candidateApp.path)" "\(targetApp.path)"
+              touch "\(targetApp.path)"
+              rm -rf "\(workDir.path)"
+              open -n "\(targetApp.path)"
+            ' >/dev/null 2>&1 &
             """
 
             statusText = "Installing update and relaunching..."
@@ -177,6 +182,7 @@ public final class GitHubUpdaterService: ObservableObject {
             updater.standardOutput = FileHandle.nullDevice
             updater.standardError = FileHandle.nullDevice
             try updater.run()
+            updater.waitUntilExit()
 
             NSApp.terminate(nil)
         } catch {

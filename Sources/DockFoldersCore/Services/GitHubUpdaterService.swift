@@ -54,6 +54,9 @@ public final class GitHubUpdaterService: ObservableObject {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("DockFoldersLocal/\(DockFoldersBuildInfo.version)", forHTTPHeaderField: "User-Agent")
+        if let token = UserDefaults.standard.string(forKey: "universal.githubToken"), !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
 
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
@@ -66,7 +69,7 @@ public final class GitHubUpdaterService: ObservableObject {
                 }
                 if let http = response as? HTTPURLResponse, http.statusCode == 404 {
                     self.updateAvailable = false
-                    self.statusText = "No GitHub releases published yet (v\(DockFoldersBuildInfo.version))."
+                    self.statusText = "No accessible release found (404). Publish a Release or add a token if repo is private."
                     return
                 }
                 guard let data else {

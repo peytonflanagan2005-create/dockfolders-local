@@ -98,14 +98,31 @@ public final class GitHubUpdaterService: ObservableObject {
             let request = URLRequest(url: asset.browserDownloadURL)
 
             URLSession.shared.downloadTask(with: request) { [weak self] tempURL, _, error in
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if let error {
-                        self.statusText = "Download failed: \(error.localizedDescription)"
-                        return
+                if let error {
+                    DispatchQueue.main.async {
+                        self?.statusText = "Download failed: \(error.localizedDescription)"
                     }
-                    guard let tempURL else { return }
-                    self.extractAndReplaceApp(fromZip: tempURL)
+                    return
+                }
+                guard let tempURL else { return }
+
+                // Copy/move synchronously before URLSession deletes tempURL on return
+                let fm = FileManager.default
+                let workDir = fm.temporaryDirectory.appendingPathComponent("DockFoldersUpdate-\(UUID().uuidString)", isDirectory: true)
+                let localZip = workDir.appendingPathComponent("update.zip")
+                do {
+                    try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+                    try fm.moveItem(at: tempURL, to: localZip)
+                } catch {
+                    DispatchQueue.main.async {
+                        self?.statusText = "Update install failed: \(error.localizedDescription)"
+                    }
+                    try? fm.removeItem(at: workDir)
+                    return
+                }
+
+                DispatchQueue.main.async {
+                    self?.extractAndReplaceApp(workDir: workDir, localZip: localZip)
                 }
             }.resume()
         } else {
@@ -113,14 +130,9 @@ public final class GitHubUpdaterService: ObservableObject {
         }
     }
 
-    private func extractAndReplaceApp(fromZip zipURL: URL) {
+    private func extractAndReplaceApp(workDir: URL, localZip: URL) {
         let fm = FileManager.default
-        let workDir = fm.temporaryDirectory.appendingPathComponent("DockFoldersUpdate-\(UUID().uuidString)", isDirectory: true)
         do {
-            try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
-            let localZip = workDir.appendingPathComponent("update.zip")
-            try fm.moveItem(at: zipURL, to: localZip)
-
             let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
             try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
 

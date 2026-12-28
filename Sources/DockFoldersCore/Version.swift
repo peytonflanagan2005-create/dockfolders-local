@@ -2,5 +2,5 @@ import Foundation
 
 public enum DockFoldersBuildInfo {
     public static let appName = "DockFoldersLocal"
-    public static let version = "1.0.6"
+    public static let version = "1.0.7"
 }

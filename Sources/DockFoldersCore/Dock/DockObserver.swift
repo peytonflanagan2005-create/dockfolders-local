@@ -21,6 +21,7 @@ public final class DockObserver {
     private var healthCheckTimer: Timer?
     private var currentDockPID: pid_t?
     private var previousHoverPath: String?
+    private var lastMouseMoveTime: CFAbsoluteTime = 0
 
     public init() {}
 
@@ -115,10 +116,25 @@ public final class DockObserver {
         }
 
         let location = event.location
-        let hit = dockItem(at: location)
 
         switch type {
         case .mouseMoved:
+            let now = CFAbsoluteTimeGetCurrent()
+            if now - lastMouseMoveTime < 0.05 {
+                return
+            }
+            lastMouseMoveTime = now
+            guard isNearScreenEdge(location) else {
+                if previousHoverPath != nil {
+                    previousHoverPath = nil
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.delegate?.dockObserverDidUnhover(self)
+                    }
+                }
+                return
+            }
+            let hit = dockItem(at: location)
             if let hit {
                 if previousHoverPath != hit.appPath {
                     previousHoverPath = hit.appPath
@@ -135,21 +151,21 @@ public final class DockObserver {
                 }
             }
         case .leftMouseDown:
-            if let hit {
+            if let hit = dockItem(at: location) {
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.delegate?.dockObserver(self, didTrigger: .leftClick, on: hit)
                 }
             }
         case .rightMouseDown:
-            if let hit {
+            if let hit = dockItem(at: location) {
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.delegate?.dockObserver(self, didTrigger: .rightClick, on: hit)
                 }
             }
         case .scrollWheel:
-            if let hit {
+            if let hit = dockItem(at: location) {
                 let deltaY = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
                 let trigger: GestureTrigger = deltaY >= 0 ? .scrollUp : .scrollDown
                 DispatchQueue.main.async { [weak self] in
@@ -160,6 +176,23 @@ public final class DockObserver {
         default:
             break
         }
+    }
+
+    private func isNearScreenEdge(_ cgPoint: CGPoint) -> Bool {
+        let margin: CGFloat = 140
+        for screen in NSScreen.screens {
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+            let frame = CGRect(
+                x: screen.frame.minX,
+                y: primaryHeight - screen.frame.maxY,
+                width: screen.frame.width,
+                height: screen.frame.height
+            )
+            if cgPoint.y >= frame.maxY - margin || cgPoint.x <= frame.minX + margin || cgPoint.x >= frame.maxX - margin {
+                return true
+            }
+        }
+        return false
     }
 
     public func dockItem(at cgPoint: CGPoint) -> DockItemHit? {

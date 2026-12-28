@@ -72,6 +72,12 @@ public struct FolderPanelView: View {
                                     Text(item.displayName)
                                         .lineLimit(1)
                                     Spacer()
+                                    if isItemRunning(item) {
+                                        Circle()
+                                            .fill(Color.accentColor)
+                                            .frame(width: 6, height: 6)
+                                            .help("Running")
+                                    }
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
@@ -93,13 +99,16 @@ public struct FolderPanelView: View {
                             Button {
                                 onOpenItem(item)
                             } label: {
-                                VStack(spacing: 6) {
+                                VStack(spacing: 4) {
                                     Image(nsImage: FolderIconRenderer.resolveItemIcon(for: item, size: 48))
                                         .resizable()
                                         .frame(width: 48, height: 48)
                                     Text(item.displayName)
                                         .font(.caption)
                                         .lineLimit(1)
+                                    Circle()
+                                        .fill(isItemRunning(item) ? Color.primary.opacity(0.85) : Color.clear)
+                                        .frame(width: 5, height: 5)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(6)
@@ -135,5 +144,18 @@ public struct FolderPanelView: View {
                     lineWidth: folder.settings.expandedhasStroke ? folder.settings.expandedStrokeWidth : 0
                 )
         )
+    }
+
+    private func isItemRunning(_ item: FolderItem) -> Bool {
+        guard item.isApplication else { return false }
+        let running = NSWorkspace.shared.runningApplications
+        if let bundleID = item.bundleIdentifier,
+           running.contains(where: { $0.bundleIdentifier == bundleID }) {
+            return true
+        }
+        let targetPath = URL(fileURLWithPath: item.appPath).standardizedFileURL.path
+        return running.contains { app in
+            app.bundleURL?.standardizedFileURL.path == targetPath
+        }
     }
 }

@@ -36,6 +36,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             .store(in: &cancellables)
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        panelManager.stop()
+        hotKeyManager.unregisterAll()
+        folderStore.save(synchronous: true)
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         panelManager.stop()
         hotKeyManager.unregisterAll()

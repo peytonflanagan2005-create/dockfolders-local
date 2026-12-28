@@ -18,11 +18,19 @@ public final class PlaceholderAppBuilder {
     @discardableResult
     public func buildOrUpdatePlaceholder(for folder: DockFolder, registerWithDock: Bool = true) throws -> URL {
         let fm = FileManager.default
-        try fm.createDirectory(at: placeholdersRoot, withIntermediateDirectories: true)
+        let shortID = String(folder.id.uuidString.prefix(8))
+        let folderContainer = placeholdersRoot.appendingPathComponent(shortID, isDirectory: true)
+        try fm.createDirectory(at: folderContainer, withIntermediateDirectories: true)
 
         let sanitized = sanitizeFileName(folder.name)
-        let shortID = String(folder.id.uuidString.prefix(8))
-        let appURL = placeholdersRoot.appendingPathComponent("\(sanitized)-\(shortID).app", isDirectory: true)
+        let appURL = folderContainer.appendingPathComponent("\(sanitized).app", isDirectory: true)
+
+        // Remove any older differently-named placeholder in this folder's slot
+        if let existing = try? fm.contentsOfDirectory(at: folderContainer, includingPropertiesForKeys: nil) {
+            for entry in existing where entry.pathExtension == "app" && entry.lastPathComponent != appURL.lastPathComponent {
+                try? fm.removeItem(at: entry)
+            }
+        }
 
         let contentsURL = appURL.appendingPathComponent("Contents", isDirectory: true)
         let macOSURL = contentsURL.appendingPathComponent("MacOS", isDirectory: true)
@@ -69,8 +77,12 @@ public final class PlaceholderAppBuilder {
     }
 
     public func deletePlaceholder(for folder: DockFolder) {
-        guard let path = folder.placeholderAppPath else { return }
-        try? FileManager.default.removeItem(atPath: path)
+        let shortID = String(folder.id.uuidString.prefix(8))
+        let folderContainer = placeholdersRoot.appendingPathComponent(shortID, isDirectory: true)
+        try? FileManager.default.removeItem(at: folderContainer)
+        if let path = folder.placeholderAppPath {
+            try? FileManager.default.removeItem(atPath: path)
+        }
     }
 
     private func registerBundle(at appURL: URL) {

@@ -22,6 +22,7 @@ import Testing
     let plistURL = appURL.appendingPathComponent("Contents/Info.plist")
     let icnsURL = appURL.appendingPathComponent("Contents/Resources/AppIcon.icns")
 
+    #expect(appURL.lastPathComponent == "Test Folder.app")
     #expect(FileManager.default.isExecutableFile(atPath: execURL.path))
     #expect(FileManager.default.fileExists(atPath: plistURL.path))
     #expect(FileManager.default.fileExists(atPath: icnsURL.path))

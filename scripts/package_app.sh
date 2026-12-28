@@ -52,9 +52,9 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.4</string>
+    <string>1.0.5</string>
     <key>CFBundleVersion</key>
-    <string>5</string>
+    <string>6</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
@@ -65,5 +65,10 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
-codesign --force --deep --sign - "$BUNDLE_DIR"
-echo "Packaged: $BUNDLE_DIR"
+SIGN_IDENTITY="-"
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "DockFoldersLocal Signing"; then
+  SIGN_IDENTITY="DockFoldersLocal Signing"
+fi
+
+codesign --force --deep --sign "$SIGN_IDENTITY" "$BUNDLE_DIR"
+echo "Packaged ($SIGN_IDENTITY): $BUNDLE_DIR"

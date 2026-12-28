@@ -12,6 +12,7 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
     private var outsideClickMonitor: Any?
     private var keyDownMonitor: Any?
     private var outsideClickSuppressionUntil: Date = .distantPast
+    private var lastToggleTime: Date = .distantPast
     private var currentAnchorAppKitFrame: CGRect?
     private let selectionState = PanelSelectionState()
 
@@ -49,6 +50,11 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
         case .nothing:
             break
         case .toggle:
+            let now = Date()
+            if now.timeIntervalSince(lastToggleTime) < 0.25 {
+                return
+            }
+            lastToggleTime = now
             if openFolderID == folder.id {
                 collapse()
             } else {
@@ -76,6 +82,9 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
     }
 
     public func expand(folder: DockFolder, anchorFrame: CGRect? = nil) {
+        if openFolderID == folder.id, let existingPanel = panel, existingPanel.isVisible {
+            return
+        }
         collapse()
 
         let width: CGFloat = folder.settings.expandedLayoutStyle == .list ? 280 : 340
@@ -108,7 +117,7 @@ public final class PanelManager: ObservableObject, DockObserverDelegate {
             defer: false
         )
         newPanel.isFloatingPanel = true
-        newPanel.level = .floating
+        newPanel.level = .popUpMenu
         newPanel.isOpaque = false
         newPanel.backgroundColor = .clear
         newPanel.hasShadow = true

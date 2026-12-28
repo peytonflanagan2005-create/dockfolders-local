@@ -22,6 +22,7 @@ public final class DockObserver {
     private var currentDockPID: pid_t?
     private var previousHoverPath: String?
     private var lastMouseMoveTime: CFAbsoluteTime = 0
+    private var lastScrollTriggerTime: CFAbsoluteTime = 0
 
     public init() {}
 
@@ -165,9 +166,13 @@ public final class DockObserver {
                 }
             }
         case .scrollWheel:
+            let deltaY = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+            guard abs(deltaY) >= 3 else { return }
+            let now = CFAbsoluteTimeGetCurrent()
+            guard now - lastScrollTriggerTime >= 0.25 else { return }
             if let hit = dockItem(at: location) {
-                let deltaY = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
-                let trigger: GestureTrigger = deltaY >= 0 ? .scrollUp : .scrollDown
+                lastScrollTriggerTime = now
+                let trigger: GestureTrigger = deltaY > 0 ? .scrollUp : .scrollDown
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.delegate?.dockObserver(self, didTrigger: trigger, on: hit)

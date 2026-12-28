@@ -521,7 +521,7 @@ private struct GlobalSettingsSheetView: View {
                         }
                         .disabled(updaterService.isChecking)
                         if updaterService.updateAvailable {
-                            Button("Download") {
+                            Button("Install & Relaunch") {
                                 updaterService.installOrOpenUpdate()
                             }
                         }

@@ -96,9 +96,14 @@ public final class GitHubUpdaterService: ObservableObject {
 
     public func installOrOpenUpdate() {
         guard let release = latestRelease else { return }
-        if let asset = release.assets.first(where: { $0.name.hasSuffix(".zip") || $0.name.hasSuffix(".dmg") }) {
+        if let asset = release.assets.first(where: { $0.name.hasSuffix(".zip") }) {
             statusText = "Downloading \(asset.name)..."
-            URLSession.shared.downloadTask(with: asset.browserDownloadURL) { [weak self] tempURL, _, error in
+            var request = URLRequest(url: asset.browserDownloadURL)
+            if let token = UserDefaults.standard.string(forKey: "universal.githubToken"), !token.isEmpty {
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+
+            URLSession.shared.downloadTask(with: request) { [weak self] tempURL, _, error in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     if let error {
@@ -106,20 +111,71 @@ public final class GitHubUpdaterService: ObservableObject {
                         return
                     }
                     guard let tempURL else { return }
-                    let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
-                    let dest = downloads.appendingPathComponent(asset.name)
-                    try? FileManager.default.removeItem(at: dest)
-                    do {
-                        try FileManager.default.moveItem(at: tempURL, to: dest)
-                        self.statusText = "Downloaded to Downloads/\(asset.name)"
-                        NSWorkspace.shared.activateFileViewerSelecting([dest])
-                    } catch {
-                        self.statusText = "Save failed: \(error.localizedDescription)"
-                    }
+                    self.extractAndReplaceApp(fromZip: tempURL)
                 }
             }.resume()
         } else {
             NSWorkspace.shared.open(release.htmlURL)
+        }
+    }
+
+    private func extractAndReplaceApp(fromZip zipURL: URL) {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("DockFoldersUpdate-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+            let localZip = workDir.appendingPathComponent("update.zip")
+            try fm.moveItem(at: zipURL, to: localZip)
+
+            let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
+            try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+
+            let ditto = Process()
+            ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            ditto.arguments = ["-x", "-k", localZip.path, extractDir.path]
+            try ditto.run()
+            ditto.waitUntilExit()
+
+            guard ditto.terminationStatus == 0 else {
+                statusText = "Failed to extract update archive."
+                try? fm.removeItem(at: workDir)
+                return
+            }
+
+            let candidateApp = extractDir.appendingPathComponent("DockFoldersLocal.app", isDirectory: true)
+            guard fm.fileExists(atPath: candidateApp.path) else {
+                statusText = "Update archive did not contain DockFoldersLocal.app."
+                try? fm.removeItem(at: workDir)
+                return
+            }
+
+            let currentBundle = Bundle.main.bundleURL
+            let targetApp = currentBundle.pathExtension == "app"
+                ? currentBundle
+                : URL(fileURLWithPath: "/Applications/DockFoldersLocal.app", isDirectory: true)
+
+            let pid = ProcessInfo.processInfo.processIdentifier
+            let script = """
+            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+            rm -rf "\(targetApp.path)"
+            mv "\(candidateApp.path)" "\(targetApp.path)"
+            rm -rf "\(workDir.path)"
+            open "\(targetApp.path)"
+            """
+
+            statusText = "Installing update and relaunching..."
+            let updater = Process()
+            updater.executableURL = URL(fileURLWithPath: "/bin/sh")
+            updater.arguments = ["-c", script]
+            updater.standardInput = FileHandle.nullDevice
+            updater.standardOutput = FileHandle.nullDevice
+            updater.standardError = FileHandle.nullDevice
+            try updater.run()
+
+            NSApp.terminate(nil)
+        } catch {
+            statusText = "Update install failed: \(error.localizedDescription)"
+            try? fm.removeItem(at: workDir)
         }
     }
 
